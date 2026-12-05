@@ -18,11 +18,11 @@
 
 ```bash
 # 使用 Skills Manager CLI
-skills-manager-cli skills install https://github.com/<your-username>/decide-helper.git
+skills-manager-cli skills install https://github.com/strange978/decide-helper.git
 skills-manager-cli skills deploy decide-helper --agent antigravity --agent claude_code --agent codex
 
 # 或使用 skills.sh
-npx skills add <your-username>/decide-helper
+npx skills add strange978/decide-helper
 ```
 
 ### 方式二：手动复制到任意 Agent 目录

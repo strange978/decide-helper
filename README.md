@@ -18,11 +18,11 @@ A portable, cross-agent skill that inspects all skills available to your current
 
 ```bash
 # Using Skills Manager CLI
-skills-manager-cli skills install https://github.com/<your-username>/decide-helper.git
+skills-manager-cli skills install https://github.com/strange978/decide-helper.git
 skills-manager-cli skills deploy decide-helper --agent antigravity --agent claude_code --agent codex
 
 # Or using skills.sh
-npx skills add <your-username>/decide-helper
+npx skills add strange978/decide-helper
 ```
 
 ### Option 2: Manual Install (Any Agent)
