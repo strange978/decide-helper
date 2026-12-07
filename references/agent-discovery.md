@@ -38,7 +38,7 @@ Read lines 1–40 of each `SKILL.md` to extract YAML frontmatter:
 - `user-invocable: false` -> **`[agent-only]`** (agent-triggered; cannot be typed as slash command)
 - Neither flag set -> **`[auto]`** (supports both autonomous trigger and `/<name>` or `$<name>`)
 
-Always exclude `decide-helper` itself when choosing a task skill.
+Always exclude `guide` itself when choosing a task skill.
 
 ## 3. Model & Reasoning Level Sources by Agent
 
@@ -46,6 +46,6 @@ Always exclude `decide-helper` itself when choosing a task skill.
 | :--- | :--- | :--- | :--- |
 | **Codex** | `~/.codex/config.toml` (`model`, `model_reasoning_effort`, `model_catalog_json`), `~/.codex/models_cache.json`, `~/.codex/<model_catalog_json>` | Per-model `supported_reasoning_levels[].effort` (`low`, `medium`, `high`, `xhigh`, `max`) | `complete` |
 | **Antigravity CLI (`agy`)** | `~/.gemini/antigravity-cli/settings.json` (`model`, `customModelsConfig.customModels`) | `/effort` supports `low`, `medium`, `high`, `xhigh`, `max` (model-dependent) | `partial` (built-in account models require profile or session info) |
-| **Antigravity App / IDE** | Active model visible in conversation settings metadata; built-in UI dropdown is protected | UI effort suffix per model (e.g. `Low`, `Medium`, `High`, `XHigh`) | `profile_required` unless `~/.agents/decide-helper/models.json` exists |
-| **Claude Code** | `~/.claude/settings.json` (`model`, `alwaysThinkingEnabled` hints only) | Model-dependent (`low`, `medium`, `high`, `max`) | `profile_required` unless `~/.agents/decide-helper/models.json` exists |
-| **Cursor / Others** | `~/.agents/decide-helper/models.json` | User-specified per model | `profile_required` unless profile exists |
+| **Antigravity App / IDE** | Active model visible in conversation settings metadata; built-in UI dropdown is protected | UI effort suffix per model (e.g. `Low`, `Medium`, `High`, `XHigh`) | `profile_required` unless `~/.agents/guide/models.json` exists |
+| **Claude Code** | `~/.claude/settings.json` (`model`, `alwaysThinkingEnabled` hints only) | Model-dependent (`low`, `medium`, `high`, `max`) | `profile_required` unless `~/.agents/guide/models.json` exists |
+| **Cursor / Others** | `~/.agents/guide/models.json` | User-specified per model | `profile_required` unless profile exists |

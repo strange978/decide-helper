@@ -1,5 +1,5 @@
 ---
-name: decide-helper
+name: guide
 description: >-
   Match a task to the best available skill (including manual-only skills),
   select the optimal model and reasoning effort using Artificial Analysis and
@@ -8,7 +8,7 @@ description: >-
   task prompt before starting work.
 ---
 
-# Decide Helper
+# Guide
 
 Route a task to the highest-impact `(skill, model, reasoning_effort, prompt)` tuple grounded in the user's real local environment and live benchmark evidence. Reply in the user's language.
 
@@ -26,7 +26,7 @@ python scripts/discover_env.py --skills --json
 
 If shell access outside the workspace is blocked by a sandbox or `python` is unavailable, inspect the active agent's skill locations directly using your built-in file-reading and directory tools per [references/agent-discovery.md](references/agent-discovery.md).
 
-Classify every discovered `SKILL.md` (excluding `decide-helper` itself):
+Classify every discovered `SKILL.md` (excluding `guide` itself):
 - `[auto]`: `disable-model-invocation` absent or `false`.
 - `[manual-only]`: `disable-model-invocation: true` (omitted from agent system prompts; requires explicit `/skill` or `$skill` invocation).
 - `[agent-only]`: `user-invocable: false`.
@@ -47,9 +47,9 @@ If shell reads to home config directories fail in a sandbox, inspect the readabl
 
 Check `coverage` in the result:
 - **`complete`**: Use the verified `(model, reasoning_levels)` catalog plus any currently active session model visible in context.
-- **`partial` or `profile_required`** (common in UI-only agents such as Antigravity Desktop/IDE or Claude Code when `~/.agents/decide-helper/models.json` is missing):
-  1. Combine any session-visible active model with `~/.agents/decide-helper/models.json` if present.
-  2. If no verified model catalog exists for the active agent, follow [references/model-profile-guide.md](references/model-profile-guide.md) to ask the user to confirm or paste the models and reasoning levels enabled in their UI selector before selecting a model. Offer to save their confirmed list to `~/.agents/decide-helper/models.json` (outside the skill directory) for future runs.
+- **`partial` or `profile_required`** (common in UI-only agents such as Antigravity Desktop/IDE or Claude Code when `~/.agents/guide/models.json` is missing):
+  1. Combine any session-visible active model with `~/.agents/guide/models.json` if present.
+  2. If no verified model catalog exists for the active agent, follow [references/model-profile-guide.md](references/model-profile-guide.md) to ask the user to confirm or paste the models and reasoning levels enabled in their UI selector before selecting a model. Offer to save their confirmed list to `~/.agents/guide/models.json` (outside the skill directory) for future runs.
 
 **Done when**: Every candidate `(model, reasoning_effort)` pair comes strictly from verified config files, active session context, or user confirmation.
 

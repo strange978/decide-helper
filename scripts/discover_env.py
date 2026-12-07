@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-agent skill and model discovery for decide-helper.
+"""Cross-agent skill and model discovery for guide.
 
 Zero third-party dependencies (Python 3.10+ stdlib only).
 Reads only non-sensitive skill frontmatter and public/cached model catalogs.
@@ -21,7 +21,7 @@ except ModuleNotFoundError:  # pragma: no cover - Python 3.10 fallback
     tomllib = None  # type: ignore[assignment]
 
 
-SELF_SKILL_NAME = "decide-helper"
+SELF_SKILL_NAME = "guide"
 DEFAULT_EFFORT_TIERS = ["low", "medium", "high", "xhigh", "max"]
 
 # Protected or credential-bearing filenames we never read.
@@ -576,7 +576,7 @@ def _parse_simple_toml(text: str) -> dict[str, Any]:
 
 
 def _read_user_profile(home: Path, warnings: list[str]) -> tuple[Path, dict[str, Any] | None]:
-    profile_path = home / ".agents" / "decide-helper" / "models.json"
+    profile_path = home / ".agents" / "guide" / "models.json"
     if not profile_path.is_file():
         return profile_path, None
     data = _safe_read_json(profile_path, warnings)
@@ -753,8 +753,8 @@ def discover_models(agent: str, home: Path) -> dict[str, Any]:
 
 
 def write_starter_profile(home: Path, overwrite: bool = False) -> Path:
-    """Create ~/.agents/decide-helper/models.json template outside skill dir."""
-    profile_path = home / ".agents" / "decide-helper" / "models.json"
+    """Create ~/.agents/guide/models.json template outside skill dir."""
+    profile_path = home / ".agents" / "guide" / "models.json"
     if profile_path.exists() and not overwrite:
         return profile_path
     profile_path.parent.mkdir(parents=True, exist_ok=True)
@@ -793,7 +793,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skills", action="store_true", help="Discover skills (auto + manual-only)")
     parser.add_argument("--models", action="store_true", help="Discover available models and reasoning levels")
     parser.add_argument("--all", action="store_true", help="Discover both skills and models (default if neither flag passed)")
-    parser.add_argument("--init-profile", action="store_true", help="Create starter ~/.agents/decide-helper/models.json if absent")
+    parser.add_argument("--init-profile", action="store_true", help="Create starter ~/.agents/guide/models.json if absent")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
     args = parser.parse_args(argv)
 

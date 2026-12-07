@@ -162,7 +162,7 @@ class TestFetchBenchmarks(unittest.TestCase):
     def test_stale_cache_fallback_when_offline(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
-            cache_file = home / ".agents" / "decide-helper" / "leaderboard-cache.json"
+            cache_file = home / ".agents" / "guide" / "leaderboard-cache.json"
             old_ts = (datetime.now(timezone.utc) - timedelta(hours=100)).isoformat()
             fetch_benchmarks.save_cache(
                 cache_file,

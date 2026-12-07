@@ -1,11 +1,11 @@
-# User Model Profile Guide (`~/.agents/decide-helper/models.json`)
+# User Model Profile Guide (`~/.agents/guide/models.json`)
 
 Many coding agents (such as Antigravity Desktop/IDE, Claude Code, and Cursor) do not expose their full UI model selector or per-model reasoning levels to an agent turn via readable local files.
 
 To prevent recommending models the user does not have enabled, store user-confirmed model lists **outside** the skill directory at:
 
 ```text
-~/.agents/decide-helper/models.json
+~/.agents/guide/models.json
 ```
 
 Keeping this file outside the skill folder ensures `skills update` or manual skill replacements never erase user configuration.
@@ -68,4 +68,4 @@ When `discover_env.py --models --json` returns `coverage: "profile_required"` (o
 
 1. **Disclose clearly**: Tell the user that the current agent does not expose its full UI model list to agents on disk, and show any active model already visible in the session.
 2. **Collect confirmed options**: Ask the user to paste or check off the models and reasoning levels enabled in their dropdown (for example via `ask_question` or a short editable template). Never treat unconfirmed starter examples as active account models.
-3. **Offer persistence**: Once the user supplies their list, offer to save it to `~/.agents/decide-helper/models.json` (or run `python scripts/discover_env.py --init-profile` and update it) so future invocations run automatically without re-asking.
+3. **Offer persistence**: Once the user supplies their list, offer to save it to `~/.agents/guide/models.json` (or run `python scripts/discover_env.py --init-profile` and update it) so future invocations run automatically without re-asking.

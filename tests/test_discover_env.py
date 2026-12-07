@@ -52,7 +52,7 @@ Body text here.
                 ("auto-skill", "---\nname: auto-skill\ndescription: Auto triggered skill\n---\n"),
                 ("grill-me", "---\nname: grill-me\ndescription: Manual grill skill\ndisable-model-invocation: true\n---\n"),
                 ("ignored-skill", "---\nname: ignored-skill\ndescription: Should be excluded\n---\n"),
-                ("decide-helper", "---\nname: decide-helper\ndescription: Self skill\n---\n"),
+                ("guide", "---\nname: guide\ndescription: Self skill\n---\n"),
                 ("hidden-agent-only", "---\nname: hidden-agent-only\ndescription: Agent only\nuser-invocable: false\n---\n"),
             ]:
                 sdir = lib / name
@@ -101,7 +101,7 @@ Body text here.
             self.assertIn("hidden-agent-only", by_name)
             self.assertEqual(by_name["hidden-agent-only"]["invocation_mode"], "agent-only")
 
-            self.assertTrue(by_name["decide-helper"]["is_self"])
+            self.assertTrue(by_name["guide"]["is_self"])
             self.assertNotIn("ignored-skill", by_name)
             self.assertNotIn("off-skill", by_name)
             self.assertEqual(res["counts"]["total"], 3)

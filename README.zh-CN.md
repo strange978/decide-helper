@@ -1,4 +1,4 @@
-# decide-helper
+# guide
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -6,8 +6,8 @@
 
 ## 核心特性
 
-- **完整盘点自动 + 手动 Skills**：普通 Agent 系统提示词会自动隐藏 `disable-model-invocation: true` 的手动技能。`decide-helper` 直接读取工作区与当前 Agent 的技能目录及 `skills.json`，确保不会漏掉 `/implement`、`/grill-me` 等高价值手动 Skill。
-- **零幻觉模型与推理等级探测**：对支持本地目录的 Agent（如 Codex 的 `models_cache.json` / `config.toml`、Antigravity CLI 的 `settings.json`）自动读取全部模型与支持的推理等级；对仅在 UI 下拉框展示模型的 Agent（如 Antigravity 桌面端 / IDE、Claude Code、Cursor），通过 Skill 目录外置的个人档案 `~/.agents/decide-helper/models.json`（或首次交互建档）确认可用列表，绝不凭空编造。
+- **完整盘点自动 + 手动 Skills**：普通 Agent 系统提示词会自动隐藏 `disable-model-invocation: true` 的手动技能。`guide` 直接读取工作区与当前 Agent 的技能目录及 `skills.json`，确保不会漏掉 `/implement`、`/grill-me` 等高价值手动 Skill。
+- **零幻觉模型与推理等级探测**：对支持本地目录的 Agent（如 Codex 的 `models_cache.json` / `config.toml`、Antigravity CLI 的 `settings.json`）自动读取全部模型与支持的推理等级；对仅在 UI 下拉框展示模型的 Agent（如 Antigravity 桌面端 / IDE、Claude Code、Cursor），通过 Skill 目录外置的个人档案 `~/.agents/guide/models.json`（或首次交互建档）确认可用列表，绝不凭空编造。
 - **以 Artificial Analysis 为主、LMArena 为辅（按任务分类精准匹配）**：默认以 **Artificial Analysis** 中与当前任务最匹配或最接近的专项榜单与指标（Coding、Agentic、Reasoning、Math/Science、Long Context、行业指数以及生成速度 `tok/s`、首字延迟 TTFT）为主导依据，并用对应（或最接近）的 **LMArena** 细分榜单（`code`、`webdev`、`agent`、`vision`、`search`、`document`、`text` 或媒体榜）进行辅助校验与同分裁决。
 - **上下文感知 + 分层调优提示词**：轻量扫描 `AGENTS.md`、项目清单与目录结构，结合目标 Skill 的 `SKILL.md` 规范及目标推理等级（`low` / `medium` / `high` / `xhigh` / `max`）生成可直接复制执行的精准提示词。
 - **零第三方依赖**：纯 Python 3.10+ 标准库实现，并在受限终端沙箱下提供完整的内置文件/联网工具回退方案。
@@ -18,21 +18,21 @@
 
 ```bash
 # 使用 Skills Manager CLI
-skills-manager-cli skills install https://github.com/strange978/decide-helper.git
-skills-manager-cli skills deploy decide-helper --agent antigravity --agent claude_code --agent codex
+skills-manager-cli skills install https://github.com/strange978/guide.git
+skills-manager-cli skills deploy guide --agent antigravity --agent claude_code --agent codex
 
 # 或使用 skills.sh
-npx skills add strange978/decide-helper
+npx skills add strange978/guide
 ```
 
 ### 方式二：手动复制到任意 Agent 目录
 
 将本仓库目录复制（或软链接）到对应 Agent 的 Skills 目录即可：
 
-- **通用 / Antigravity / Codex / Cursor**：项目内 `.agents/skills/decide-helper` 或全局 `~/.agents/skills/decide-helper`
-- **Claude Code**：`~/.claude/skills/decide-helper`
-- **Codex**：`~/.codex/skills/decide-helper`
-- **Cursor**：`~/.cursor/skills/decide-helper`
+- **通用 / Antigravity / Codex / Cursor**：项目内 `.agents/skills/guide` 或全局 `~/.agents/skills/guide`
+- **Claude Code**：`~/.claude/skills/guide`
+- **Codex**：`~/.codex/skills/guide`
+- **Cursor**：`~/.cursor/skills/guide`
 
 ## 可选配置
 
@@ -44,18 +44,18 @@ Antigravity 桌面端 / IDE、Claude Code 等 Agent 不会把完整模型下拉�
 python scripts/discover_env.py --init-profile
 ```
 
-随后编辑 `~/.agents/decide-helper/models.json` 填入你账号实际可用的模型和推理等级；或者首次直接调用 `/decide-helper`，按提示交互确认并保存即可。
+随后编辑 `~/.agents/guide/models.json` 填入你账号实际可用的模型和推理等级；或者首次直接调用 `/guide`，按提示交互确认并保存即可。
 
 ### 2. Artificial Analysis API Key（可选）
 
-如果希望脚本直连 Artificial Analysis API v2（`https://artificialanalysis.ai/api/v2/language/models`），可设置环境变量 `ARTIFICIAL_ANALYSIS_API_KEY`。未设置时，Skill 会自动回退到联网搜索 / AA MCP 与本地带时间戳缓存（`~/.agents/decide-helper/leaderboard-cache.json`）。
+如果希望脚本直连 Artificial Analysis API v2（`https://artificialanalysis.ai/api/v2/language/models`），可设置环境变量 `ARTIFICIAL_ANALYSIS_API_KEY`。未设置时，Skill 会自动回退到联网搜索 / AA MCP 与本地带时间戳缓存（`~/.agents/guide/leaderboard-cache.json`）。
 
 ## 使用方法
 
 手动斜杠调用或自然语言触发均可：
 
 ```text
-/decide-helper 我想重构项目里的 OAuth 令牌刷新逻辑，修复并发竞争 Bug 并保持现有会话兼容。
+/guide 我想重构项目里的 OAuth 令牌刷新逻辑，修复并发竞争 Bug 并保持现有会话兼容。
 ```
 
 也可以直接提问：

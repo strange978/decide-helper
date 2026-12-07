@@ -190,7 +190,7 @@ def _normalize_name(name: str) -> str:
 
 
 def _http_get_json(url: str, headers: dict[str, str] | None = None, timeout: int = 15) -> Any:
-    req_headers = {"User-Agent": "decide-helper/1.0", "Accept": "application/json"}
+    req_headers = {"User-Agent": "guide/1.0", "Accept": "application/json"}
     if headers:
         req_headers.update(headers)
     req = urllib.request.Request(url, headers=req_headers, method="GET")
@@ -347,7 +347,7 @@ def fetch_lmarena(categories: list[str] | None = None) -> dict[str, Any]:
 def _cache_path(home: Path, override: Path | None) -> Path:
     if override is not None:
         return override
-    return home / ".agents" / "decide-helper" / "leaderboard-cache.json"
+    return home / ".agents" / "guide" / "leaderboard-cache.json"
 
 
 def load_cache(path: Path) -> dict[str, Any] | None:

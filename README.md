@@ -1,13 +1,13 @@
-# decide-helper
+# guide
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 A portable, cross-agent skill that inspects all skills available to your current coding agent (both auto-triggerable and `disable-model-invocation: true` manual-only skills), probes your active agent's available models and reasoning levels, evaluates candidates using **Artificial Analysis** and **LMArena** benchmarks, and outputs a precision prompt tailored to both the matched skill and chosen model.
 
-## Why `decide-helper`?
+## Why `guide`?
 
-- **Sees manual-only skills**: Agents omit `disable-model-invocation: true` skills from their system prompt. `decide-helper` reads your workspace and agent skill roots directly so manual skills (like `/implement` or `/grill-me`) are never overlooked.
-- **Zero-hallucination model discovery**: Reads native catalogs when exposed (e.g., Codex `models_cache.json` / `config.toml`, Antigravity CLI `settings.json`) and guides UI-only agents (Antigravity Desktop/IDE, Claude Code, Cursor) through an external profile (`~/.agents/decide-helper/models.json`) instead of guessing unavailable models.
+- **Sees manual-only skills**: Agents omit `disable-model-invocation: true` skills from their system prompt. `guide` reads your workspace and agent skill roots directly so manual skills (like `/implement` or `/grill-me`) are never overlooked.
+- **Zero-hallucination model discovery**: Reads native catalogs when exposed (e.g., Codex `models_cache.json` / `config.toml`, Antigravity CLI `settings.json`) and guides UI-only agents (Antigravity Desktop/IDE, Claude Code, Cursor) through an external profile (`~/.agents/guide/models.json`) instead of guessing unavailable models.
 - **Artificial Analysis first, LMArena second (domain-matched)**: Uses **Artificial Analysis** task-specific benchmarks (Coding, Agentic, Reasoning, Math/Science, Long Context, Sector Indexes, plus output speed `tok/s` and TTFT latency) as the primary ranking source, corroborated by the matching (or closest fallback) **LMArena** sub-leaderboard (`code`, `webdev`, `agent`, `vision`, `search`, `document`, `text`, media tracks) to match **Quality × Efficiency**.
 - **Calibrated prompts**: Scans lightweight workspace context (`AGENTS.md`, manifest, layout) and adapts prompt structure to both the target skill and reasoning effort tier (`low` / `medium` / `high` / `xhigh` / `max`).
 - **Zero third-party Python dependencies**: Pure Python 3.10+ standard library scripts with built-in agent tool fallbacks for sandboxed environments.
@@ -18,21 +18,21 @@ A portable, cross-agent skill that inspects all skills available to your current
 
 ```bash
 # Using Skills Manager CLI
-skills-manager-cli skills install https://github.com/strange978/decide-helper.git
-skills-manager-cli skills deploy decide-helper --agent antigravity --agent claude_code --agent codex
+skills-manager-cli skills install https://github.com/strange978/guide.git
+skills-manager-cli skills deploy guide --agent antigravity --agent claude_code --agent codex
 
 # Or using skills.sh
-npx skills add strange978/decide-helper
+npx skills add strange978/guide
 ```
 
 ### Option 2: Manual Install (Any Agent)
 
 Clone or copy this repository folder into your agent's skill directory:
 
-- **Shared / Antigravity / Codex / Cursor**: `.agents/skills/decide-helper` (project) or `~/.agents/skills/decide-helper` (global)
-- **Claude Code**: `~/.claude/skills/decide-helper`
-- **Codex**: `~/.codex/skills/decide-helper`
-- **Cursor**: `~/.cursor/skills/decide-helper`
+- **Shared / Antigravity / Codex / Cursor**: `.agents/skills/guide` (project) or `~/.agents/skills/guide` (global)
+- **Claude Code**: `~/.claude/skills/guide`
+- **Codex**: `~/.codex/skills/guide`
+- **Cursor**: `~/.cursor/skills/guide`
 
 ## Optional Configuration
 
@@ -44,18 +44,18 @@ Agents such as Antigravity Desktop/IDE and Claude Code do not expose their full 
 python scripts/discover_env.py --init-profile
 ```
 
-Then edit `~/.agents/decide-helper/models.json` to list the models and reasoning levels enabled in your account, or simply answer `decide-helper` on first run and let it save the file for you.
+Then edit `~/.agents/guide/models.json` to list the models and reasoning levels enabled in your account, or simply answer `guide` on first run and let it save the file for you.
 
 ### 2. Artificial Analysis API Key (Optional)
 
-Set `ARTIFICIAL_ANALYSIS_API_KEY` in your environment for direct API v2 fetches (`https://artificialanalysis.ai/api/v2/language/models`). Without a key, `decide-helper` falls back cleanly to live web search / AA MCP and its timestamped cache at `~/.agents/decide-helper/leaderboard-cache.json`.
+Set `ARTIFICIAL_ANALYSIS_API_KEY` in your environment for direct API v2 fetches (`https://artificialanalysis.ai/api/v2/language/models`). Without a key, `guide` falls back cleanly to live web search / AA MCP and its timestamped cache at `~/.agents/guide/leaderboard-cache.json`.
 
 ## Usage
 
 Invoke manually or via natural language inside any supported agent:
 
 ```text
-/decide-helper I need to refactor our OAuth token refresh flow to fix a race condition without breaking existing sessions.
+/guide I need to refactor our OAuth token refresh flow to fix a race condition without breaking existing sessions.
 ```
 
 Or simply ask:
@@ -72,14 +72,14 @@ python scripts/fetch_benchmarks.py --task-domain coding --json
 ## Repository Layout
 
 ```text
-decide-helper/
+guide/
 ├── SKILL.md                        # Core router workflow & instructions
 ├── scripts/
 │   ├── discover_env.py             # Cross-agent skill & model/reasoning probe
 │   └── fetch_benchmarks.py         # Artificial Analysis + LMArena fetcher & cache
 ├── references/
 │   ├── agent-discovery.md          # Per-agent discovery paths & sandbox fallbacks
-│   ├── model-profile-guide.md      # ~/.agents/decide-helper/models.json schema
+│   ├── model-profile-guide.md      # ~/.agents/guide/models.json schema
 │   ├── benchmark-rubric.md         # Domain mapping & Quality x Efficiency rubric
 │   └── prompt-patterns.md          # Skill & reasoning-tier prompt templates
 ├── tests/
