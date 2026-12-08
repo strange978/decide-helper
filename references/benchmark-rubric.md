@@ -8,18 +8,33 @@ Select the domain that best matches the user's task, then pull **exact** categor
 
 | Task Domain (`--task-domain`) | Artificial Analysis Primary Category & Metrics | LMArena Secondary Category & Fallback Chain |
 | :--- | :--- | :--- |
-| **`coding`** (Software Dev / Debugging) | **Coding / Coding Agent** (`coding`, LiveCodeBench, Terminal-Bench, SciCode) `->` `artificial_analysis_engineering_index` `->` `artificial_analysis_intelligence_index` + Output Speed (`tok/s`) | `code` (mirror) / `webdev` (HF) `->` `text` (Coding / Hard Prompts) |
-| **`agentic`** (Multi-File Agent / Tool Use) | **Agentic Work / Tool Use / Coding Agent** (`terminal_bench`, long-horizon agent evals) `->` `artificial_analysis_engineering_index` `->` `artificial_analysis_intelligence_index` + TTFT / time per task | `agent` (HF `agent`, `agent_bash_reliability`, `agent_steerability`) `->` `code` `->` `text` |
+| **`coding`** (Software Dev / Debugging) | **Coding / Coding Agent** (`coding`, LiveCodeBench, SciCode, or a discovered Intelligence-Index coding component such as Terminal-Bench / FrontierCode) `->` `artificial_analysis_engineering_index` `->` `artificial_analysis_intelligence_index` + Output Speed (`tok/s`) | `code` (mirror) / `webdev` (HF) `->` `text` (Coding / Hard Prompts) |
+| **`agentic`** (Multi-File Agent / Tool Use) | **Agentic Work / Tool Use / Coding Agent** (`terminal_bench`, `agentic`, or a discovered agentic component) `->` `artificial_analysis_engineering_index` `->` `artificial_analysis_intelligence_index` + TTFT / time per task | `agent` (HF `agent`, `agent_bash_reliability`, `agent_steerability`) `->` `code` `->` `text` |
 | **`reasoning`** (Architecture / Deep Planning) | **Reasoning & Intelligence Index** (`artificial_analysis_intelligence_index`, GPQA, Humanity's Last Exam; compare effort variants when published) `->` `artificial_analysis_engineering_index` | `text` (Hard Prompts) `->` `code` |
-| **`frontend`** (UI / WebDev / Visual Code) | **Coding + Multimodal / Vision** (`coding`, UI/frontend coding capability) `->` `artificial_analysis_engineering_index` `->` `artificial_analysis_intelligence_index` + Speed (`tok/s`) | `webdev` / `vision` `->` `code` `->` `text` |
+| **`frontend`** (UI / WebDev / Visual Code) | **Coding + Multimodal / Vision** (`coding`, UI/frontend coding capability, or a discovered coding component) `->` `artificial_analysis_engineering_index` `->` `artificial_analysis_intelligence_index` + Speed (`tok/s`) | `webdev` / `vision` `->` `code` `->` `text` |
 | **`research`** (Deep Research / Long Context) | **Long Context + Search / Knowledge** (`artificial_analysis_intelligence_index`, long-context retrieval, HLE) | `search` / `document` `->` `text` |
 | **`math`** (Math & Formal Logic) | **Math & Science** (`math`, AIME, GPQA, Reasoning variants) `->` `artificial_analysis_engineering_index` `->` `artificial_analysis_intelligence_index` | `text` (Math / Hard Prompts) `->` `code` |
 | **`domain_pro`** (Finance / Legal / Medical / Ops) | **Sector Capability Indexes** (`finance_and_accounting`, `legal`, `healthcare_and_medical`, `strategy_and_ops`, `economics`) `->` `artificial_analysis_intelligence_index` | `text` (Hard Prompts / Overall) |
 | **`writing`** (Docs / Slides / Copywriting) | **Instruction Following + Intelligence Index** (`ifbench`, faithfulness, `artificial_analysis_intelligence_index`) + Speed (`tok/s`) + Cost | `text` (Style-Controlled / Creative Writing) |
-| **`quick_edit`** (Simple Edits / Summaries) | **Throughput & Latency** (`performance.median_output_tokens_per_second`, TTFT latency) above baseline `artificial_analysis_intelligence_index` floor | `text` / `code` (baseline sanity check) |
+| **`quick_edit`** (Simple Edits / Summaries) | **Throughput & Latency** (`performance_v3` output speed, TTFT latency) above baseline `artificial_analysis_intelligence_index` floor | `text` / `code` (baseline sanity check) |
 | **`media`** (Image / Video Generation or Editing) | **AA Image / Video & Media Leaderboards** (or `artificial_analysis_intelligence_index` if only crafting prompts) | `text-to-image` / `image-edit` / `text-to-video` / `image-to-video` / `video-edit` `->` `vision` `->` `text` |
 
-*(Note: In Artificial Analysis API v2 with Intelligence Index v5+, legacy fields `artificial_analysis_coding_index` and `artificial_analysis_agentic_index` return `null`. When API JSON lacks a domain field, supplement via `search_web` / AA MCP for AA's live Coding/Agentic/Reasoning leaderboards before falling back to `engineering_index` or `intelligence_index`.)*
+### Retired Artificial Analysis Metrics (Never Use)
+
+`artificial_analysis_coding_index` and `artificial_analysis_agentic_index` are **permanently retired** — Artificial Analysis no longer publishes a Coding Index or an Agentic Index, and both fields return `null` for every model. They are excluded from every probe chain and never reported as a metric. `fetch_benchmarks.py` echoes the retired keys in `results.aa_retired_metrics` so the report can disclose them.
+
+For `coding` / `agentic` / `frontend`, the script instead **discovers real component evaluations** from the payload (e.g. Intelligence Index v5 coding components) before falling back to a broad composite index. Check these additive fields in `--json` output:
+
+- `results.aa_metric_origin`: `declared` | `discovered_component` | `generic_fallback` | `none`
+- `results.aa_intelligence_index_version`: the index version the scores belong to
+- `results.aa_available_evaluation_keys`: evaluation keys that actually carry a numeric score
+- `results.aa_available_performance_keys`: the real `performance_v3` / `performance` keys present
+
+`results.aa_metric_match` and `results.lmarena_category_match` keep their published contract values (`exact` | `closest_fallback` | `unranked`). A discovered component is reported as `closest_fallback` with `aa_metric_origin = discovered_component`.
+
+### Performance Metrics (`performance_v3`)
+
+Legacy `performance` returns `null` for every field from **2026-12-10**. Always read `performance_v3` first; the script falls back to legacy `performance` only while it still carries data. Artificial Analysis does not publish a field-level schema for `performance_v3`, so the script probes several plausible key spellings and echoes the keys actually present in `results.aa_available_performance_keys` rather than hardcoding a guess.
 
 ## 2. Complexity & Reasoning Effort Matrix
 
@@ -52,6 +67,7 @@ Clamp any selected reasoning effort to the tiers actually supported by the chose
 
 ## 4. Data Source & Freshness Rules
 
-- **Artificial Analysis (Primary)**: Official API v2 (`ARTIFICIAL_ANALYSIS_API_KEY` -> `/api/v2/language/models`), AA MCP (`mcp.artificialanalysis.ai`), or `search_web` targeting `artificialanalysis.ai/leaderboards` and `artificialanalysis.ai/models`.
-- **LMArena (Secondary)**: Public JSON mirror (`api.wulong.dev/arena-ai-leaderboards/v1/leaderboard`), GitHub snapshot, official Hugging Face `lmarena-ai/leaderboard-dataset` (`text`, `webdev`, `agent`, `vision`, `search`, `document`, media configs), or `search_web` targeting `lmarena.ai` / `arena.ai`. Never scrape past Cloudflare challenges.
-- **Disclosure**: Always print the benchmark retrieval timestamp (`fetched_at` or search date), exact AA metric/category used, exact LMArena category used, any closest-category fallback, and any `unranked` model caveats.
+- **Artificial Analysis (Primary)**: Official API v2. `GET /api/v2/language/models` is **Pro/Commercial only** (Free keys receive HTTP 403); `GET /api/v2/language/models/free` accepts **any** valid key and returns the public subset of fields. `fetch_benchmarks.py` probes the full route first and falls back to `/free` automatically — check `sources.artificial_analysis.endpoint` and `endpoint_attempts` to disclose which route produced the data. AA MCP (`mcp.artificialanalysis.ai`) or `search_web` targeting `artificialanalysis.ai/leaderboards` remain valid supplements. Note that AA's Coding Agent leaderboard page states **"No publicly available API"**, so sub-leaderboard detail must come from web search rather than an API call.
+- **LMArena (Secondary)**: Public JSON mirror (`api.wulong.dev/arena-ai-leaderboards/v1/leaderboard`), GitHub snapshot, official Hugging Face `lmarena-ai/leaderboard-dataset` (`text`, `webdev`, `agent`, `vision`, `search`, `document`, media configs), or `search_web` targeting `lmarena.ai` / `arena.ai`. Never scrape past Cloudflare challenges. Row-level `category` may differ from the requested board (e.g. `overall`); verify before citing ranks.
+- **Per-source cache TTL**: Each source block stores its own `fetched_at`, so an expired Artificial Analysis block is refreshed without re-downloading LMArena (and vice versa). Tune with `--aa-ttl-hours` / `--lmarena-ttl-hours` (both default to `--ttl-hours`). Inspect `source_freshness` in the JSON output.
+- **Disclosure**: Always print the benchmark retrieval timestamp (`fetched_at`, or `source_freshness.*.fetched_at` per source), exact AA metric/category used, `aa_metric_origin`, exact LMArena category used, any closest-category fallback, and any `unranked` model caveats. Use `--explain` to emit the full reasoning chain.

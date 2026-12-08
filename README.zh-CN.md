@@ -48,7 +48,7 @@ python scripts/discover_env.py --init-profile
 
 ### 2. Artificial Analysis API Key（可选）
 
-如果希望脚本直连 Artificial Analysis API v2（`https://artificialanalysis.ai/api/v2/language/models`），可设置环境变量 `ARTIFICIAL_ANALYSIS_API_KEY`。未设置时，Skill 会自动回退到联网搜索 / AA MCP 与本地带时间戳缓存（`~/.agents/guide/leaderboard-cache.json`）。
+如果希望脚本直连 Artificial Analysis API v2，可设置环境变量 `ARTIFICIAL_ANALYSIS_API_KEY`。**免费层 key 也能用**：脚本会先探测 `https://artificialanalysis.ai/api/v2/language/models`（Pro+ 专属），遇到 403 自动降级到 `.../models/free`（任意有效 key 均可）。未设置时，Skill 会自动回退到联网搜索 / AA MCP 与本地带时间戳缓存（`~/.agents/guide/leaderboard-cache.json`）。
 
 ## 使用方法
 
@@ -66,8 +66,21 @@ python scripts/discover_env.py --init-profile
 如需直接按任务域（`coding`、`agentic`、`reasoning`、`frontend`、`research`、`math`、`domain_pro`、`writing`、`quick_edit`、`media`）从命令行查询对应榜单：
 
 ```bash
+# 显式指定任务域
 python scripts/fetch_benchmarks.py --task-domain coding --json
+
+# 从任务描述自动推断任务域，并输出选型理由链
+python scripts/fetch_benchmarks.py --task "修复认证刷新流程里的并发竞争问题" --explain
+
+# 只读本地缓存（不联网）
+python scripts/fetch_benchmarks.py --cache-only --task-domain coding --json
 ```
+
+### 榜单说明
+
+- **已退役指标**：Artificial Analysis 已永久下线 `artificial_analysis_coding_index` 与 `artificial_analysis_agentic_index`，两者对所有模型恒为 `null`，本 Skill 绝不引用。针对 `coding` / `agentic` / `frontend` 域，脚本会先从实际返回数据中发现真实的专项评测分量，再回退到 Engineering / Intelligence Index。
+- **`performance_v3`**：旧 `performance` 字段自 2026-12-10 起全部返回 `null`，因此生成速度与 TTFT 优先读取 `performance_v3`（保留旧字段兜底，并做键名别名兼容）。
+- **缓存分级 TTL**：Artificial Analysis 与 LMArena 两个数据块各自记录 `fetched_at`，只重新抓取已过期的那一个；可用 `--aa-ttl-hours` / `--lmarena-ttl-hours` 分别调整。
 
 ## 运行测试
 
@@ -75,7 +88,17 @@ python scripts/fetch_benchmarks.py --task-domain coding --json
 python -m unittest discover -s tests -v
 ```
 
-所有测试均使用隔离临时目录与 Mock HTTP 响应，不会读写你的真实主目录，也不依赖外部网络。
+所有测试均使用隔离临时目录与 Mock HTTP 响应，不会读写你的真实主目录，也不依赖外部网络。GitHub Actions 会在 Python 3.10–3.13 上运行同一套测试；推送 `v*` 标签会自动创建 GitHub Release。
+
+### 版本号规则
+
+发布版本号**完全来自 git tag**，仓库内不设版本号文件。发布工作流只接受严格 SemVer 标签：
+
+- 格式：`vMAJOR.MINOR.PATCH`，例如 `v0.2.0`。不允许前导零、不允许多余段、不允许后缀（`v1.2`、`v01.2.3`、`v1.2.3-beta`、`vtest` 一律拒绝，不会发布任何 Release）。
+- **在正式版之前，只接受 `v0.x.y` 标签。** 推送 `v1.0.0` 及以上会直接报错失败。
+- 主版本号由 `.github/workflows/release.yml` 顶部的 `ALLOW_MAJOR` 开关控制（`"0"` = 仅预发布）。**只有在你明确要发正式版时**才把它改成 `"1"`；打开后 `v1.0.0` 及以上即可正常发布。
+
+递增规则：**patch** 用于纯修复（无新参数、无新字段）；**minor** 用于向后兼容的新功能（新增 CLI 参数、新增 JSON 字段）；**major** 用于破坏性契约变更（重命名或删除 JSON 字段、删除 CLI 参数）。
 
 ## 开源协议
 

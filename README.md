@@ -48,7 +48,7 @@ Then edit `~/.agents/guide/models.json` to list the models and reasoning levels 
 
 ### 2. Artificial Analysis API Key (Optional)
 
-Set `ARTIFICIAL_ANALYSIS_API_KEY` in your environment for direct API v2 fetches (`https://artificialanalysis.ai/api/v2/language/models`). Without a key, `guide` falls back cleanly to live web search / AA MCP and its timestamped cache at `~/.agents/guide/leaderboard-cache.json`.
+Set `ARTIFICIAL_ANALYSIS_API_KEY` in your environment for direct API v2 fetches. Free-tier keys work: the fetcher probes `https://artificialanalysis.ai/api/v2/language/models` (Pro+) first and falls back to `.../models/free` (any key) automatically. Without a key, `guide` falls back cleanly to live web search / AA MCP and its timestamped cache at `~/.agents/guide/leaderboard-cache.json`.
 
 ## Usage
 
@@ -66,8 +66,21 @@ You can also pass a preference override: `quality` (maximum accuracy) or `fast` 
 To inspect domain-aligned benchmarks directly from the CLI (`coding`, `agentic`, `reasoning`, `frontend`, `research`, `math`, `domain_pro`, `writing`, `quick_edit`, `media`):
 
 ```bash
+# Explicit task domain
 python scripts/fetch_benchmarks.py --task-domain coding --json
+
+# Infer the domain from a task description and print the reasoning chain
+python scripts/fetch_benchmarks.py --task "fix the race condition in the auth refresh flow" --explain
+
+# Read the local cache only (no network)
+python scripts/fetch_benchmarks.py --cache-only --task-domain coding --json
 ```
+
+### Benchmark Notes
+
+- **Retired metrics**: Artificial Analysis retired `artificial_analysis_coding_index` and `artificial_analysis_agentic_index`; both return `null` for every model and are never cited. For `coding` / `agentic` / `frontend`, the fetcher discovers real component evaluations from the payload before falling back to the Engineering / Intelligence Index.
+- **`performance_v3`**: legacy `performance` returns `null` from 2026-12-10, so output speed and TTFT are read from `performance_v3` first (with legacy fallback and key-alias probing).
+- **Per-source cache TTL**: the Artificial Analysis and LMArena blocks each carry their own `fetched_at`, so only the expired source is re-fetched. Tune with `--aa-ttl-hours` / `--lmarena-ttl-hours`.
 
 ## Repository Layout
 
@@ -85,6 +98,9 @@ guide/
 ├── tests/
 │   ├── test_discover_env.py
 │   └── test_fetch_benchmarks.py
+├── .github/workflows/
+│   ├── tests.yml                   # Unit tests on Python 3.10–3.13
+│   └── release.yml                 # GitHub Release on v* tags
 ├── README.md
 ├── README.zh-CN.md
 └── LICENSE
@@ -96,7 +112,17 @@ guide/
 python -m unittest discover -s tests -v
 ```
 
-All tests use isolated temporary directories and mocked HTTP responses—no network access or real home directory modifications required.
+All tests use isolated temporary directories and mocked HTTP responses—no network access or real home directory modifications required. GitHub Actions runs the same suite on Python 3.10–3.13; pushing a `v*` tag publishes a GitHub Release.
+
+### Versioning
+
+Release versions come from the **git tag**; the repository carries no version file. The release workflow accepts only strict SemVer tags:
+
+- Format: `vMAJOR.MINOR.PATCH` — e.g. `v0.2.0`. No leading zeros, no extra segments, no suffix (`v1.2`, `v01.2.3`, `v1.2.3-beta`, `vtest` are all rejected and publish nothing).
+- **While the project is pre-formal, only `v0.x.y` tags are accepted.** A `v1.0.0`+ tag fails with an explicit error.
+- Major versions are gated by the `ALLOW_MAJOR` switch at the top of `.github/workflows/release.yml` (`"0"` = pre-formal only). Flip it to `"1"` **only** when a formal release is intended; after that, `v1.0.0`+ tags are accepted and the gate can stay open.
+
+Bump rules: **patch** for fixes with no new flags or fields, **minor** for backward-compatible features (new CLI flags, additive JSON fields), **major** for breaking contract changes (renamed or removed JSON fields, removed flags).
 
 ## License
 
