@@ -44,7 +44,13 @@ Agents such as Antigravity Desktop/IDE and Claude Code do not expose their full 
 python scripts/discover_env.py --init-profile
 ```
 
-Then edit `~/.agents/guide/models.json` to list the models and reasoning levels enabled in your account, or simply answer `guide` on first run and let it save the file for you.
+The generated file starts with `"is_template": true` so unconfirmed example models are never treated as real candidates. Edit `~/.agents/guide/models.json` to list the models and reasoning levels enabled in your account (or set `"is_template": false` to confirm), or answer `guide` on first run and let it save the file for you.
+
+Auto-detection narrows skill discovery to the active host's callable roots. To audit skills across every known agent directory, pass `--agent all`:
+
+```bash
+python scripts/discover_env.py --agent all --skills --compact --json
+```
 
 ### 2. Artificial Analysis API Key (Optional)
 
@@ -63,24 +69,33 @@ Or simply ask:
 
 You can also pass a preference override: `quality` (maximum accuracy) or `fast` (minimum latency). Default is `balanced` (Quality × Efficiency).
 
-To inspect domain-aligned benchmarks directly from the CLI (`coding`, `agentic`, `reasoning`, `frontend`, `research`, `math`, `domain_pro`, `writing`, `quick_edit`, `media`):
+To run combined discovery or inspect domain-aligned benchmarks directly from the CLI (`coding`, `agentic`, `reasoning`, `frontend`, `research`, `math`, `domain_pro`, `writing`, `quick_edit`, `media`):
 
 ```bash
+# Combined local skill, model, and workspace context discovery (compact + task-ranked)
+python scripts/discover_env.py --all --context --compact --task "fix OAuth race condition" --json
+
 # Explicit task domain
 python scripts/fetch_benchmarks.py --task-domain coding --json
 
 # Infer the domain from a task description and print the reasoning chain
 python scripts/fetch_benchmarks.py --task "fix the race condition in the auth refresh flow" --explain
 
-# Read the local cache only (no network)
-python scripts/fetch_benchmarks.py --cache-only --task-domain coding --json
+# Read the local cache only (compact + explanation, no network)
+python scripts/fetch_benchmarks.py --cache-only --compact --explain --json
+
+# Deterministic model & effort recommendation for queried models
+python scripts/fetch_benchmarks.py --task "fix the auth race" --complexity high --preference balanced --query "Claude Opus 4.6" --compact --json
+
+# Deterministic recommendation against a local model catalog JSON
+python scripts/fetch_benchmarks.py --candidates-json models.json --task-domain coding --complexity medium --preference balanced --compact --json
 ```
 
 ### Benchmark Notes
 
 - **Retired metrics**: Artificial Analysis retired `artificial_analysis_coding_index` and `artificial_analysis_agentic_index`; both return `null` for every model and are never cited. For `coding` / `agentic` / `frontend`, the fetcher discovers real component evaluations from the payload before falling back to the Engineering / Intelligence Index.
 - **`performance_v3`**: legacy `performance` returns `null` from 2026-12-10, so output speed and TTFT are read from `performance_v3` first (with legacy fallback and key-alias probing).
-- **Per-source cache TTL**: the Artificial Analysis and LMArena blocks each carry their own `fetched_at`, so only the expired source is re-fetched. Tune with `--aa-ttl-hours` / `--lmarena-ttl-hours`.
+- **Per-source & per-category cache TTL**: Artificial Analysis and LMArena each track `fetched_at`, and LMArena tracks per-category `category_fetched_at` / `category_failed_at` so switching task domains incrementally fetches only missing or expired categories. Tune with `--aa-ttl-hours`, `--lmarena-ttl-hours`, and `--timeout`.
 
 ## Repository Layout
 
@@ -88,18 +103,19 @@ python scripts/fetch_benchmarks.py --cache-only --task-domain coding --json
 guide/
 ├── SKILL.md                        # Core router workflow & instructions
 ├── scripts/
-│   ├── discover_env.py             # Cross-agent skill & model/reasoning probe
-│   └── fetch_benchmarks.py         # Artificial Analysis + LMArena fetcher & cache
+│   ├── discover_env.py             # Cross-agent skill, model & workspace context probe
+│   └── fetch_benchmarks.py         # Artificial Analysis + LMArena fetcher, cache & recommender
 ├── references/
 │   ├── agent-discovery.md          # Per-agent discovery paths & sandbox fallbacks
-│   ├── model-profile-guide.md      # ~/.agents/guide/models.json schema
+│   ├── model-profile-guide.md      # ~/.agents/guide/models.json schema & template lifecycle
 │   ├── benchmark-rubric.md         # Domain mapping & Quality x Efficiency rubric
 │   └── prompt-patterns.md          # Skill & reasoning-tier prompt templates
 ├── tests/
 │   ├── test_discover_env.py
-│   └── test_fetch_benchmarks.py
+│   ├── test_fetch_benchmarks.py
+│   └── test_docs_contract.py
 ├── .github/workflows/
-│   ├── tests.yml                   # Unit tests on Python 3.10–3.13
+│   ├── tests.yml                   # Unit tests on Ubuntu Python 3.10–3.13 + Windows Python 3.12
 │   └── release.yml                 # GitHub Release on v* tags
 ├── README.md
 ├── README.zh-CN.md
@@ -112,7 +128,7 @@ guide/
 python -m unittest discover -s tests -v
 ```
 
-All tests use isolated temporary directories and mocked HTTP responses—no network access or real home directory modifications required. GitHub Actions runs the same suite on Python 3.10–3.13; pushing a `v*` tag publishes a GitHub Release.
+All tests use isolated temporary directories and mocked HTTP responses—no network access or real home directory modifications required. GitHub Actions runs the same suite on Ubuntu Python 3.10–3.13 + Windows Python 3.12; pushing a `v*` tag publishes a GitHub Release.
 
 ### Versioning
 

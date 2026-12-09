@@ -2,6 +2,7 @@ import json
 import sys
 import tempfile
 import unittest
+import urllib.error
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
@@ -440,6 +441,7 @@ class TestFetchBenchmarks(unittest.TestCase):
                         home=home,
                         ttl_hours=24,
                         task_domain="reasoning",
+                        categories=["text"],
                     )
 
             self.assertTrue(any("artificialanalysis.ai" in u for u in calls))
@@ -536,6 +538,327 @@ class TestFetchBenchmarks(unittest.TestCase):
         joined = "\n".join(fetch_benchmarks.build_explanation(result, None))
         self.assertIn("overall", joined)
         self.assertIn("verify the board", joined)
+
+    def test_query_match_priority_no_hijack(self) -> None:
+        cache = {
+            "artificial_analysis": {
+                "models": [
+                    {"name": "GPT-4o", "slug": "gpt-4o", "evaluations": {"coding": 90.0}},
+                    {"name": "GPT-4o mini", "slug": "gpt-4o-mini", "evaluations": {"coding": 70.0}},
+                    {"name": "Claude Opus 4.5", "slug": "claude-opus-4-5", "evaluations": {"coding": 85.0}},
+                ]
+            },
+            "lmarena": {
+                "leaderboards": {
+                    "code": [
+                        {"rank": 1, "model": "gpt-4o", "score": 1490},
+                        {"rank": 5, "model": "gpt-4o-mini", "score": 1410},
+                    ]
+                }
+            },
+        }
+        res = fetch_benchmarks.query_cache(cache, queries=["gpt-4o-mini", "claude-opus-4-6"], task_domain="coding")
+        m_mini = res["matches"]["gpt-4o-mini"]
+        self.assertEqual(m_mini["aa_primary"][0]["model"]["slug"], "gpt-4o-mini")
+        self.assertEqual(m_mini["aa_primary"][0]["match_type"], "exact")
+        self.assertEqual(m_mini["lmarena_secondary"]["code"][0]["model"], "gpt-4o-mini")
+        self.assertEqual(res["matches"]["claude-opus-4-6"]["aa_primary"][0]["match_type"], "family_hint")
+
+    def test_lmarena_best_category_by_hit_quality(self) -> None:
+        cache = {
+            "artificial_analysis": {"models": []},
+            "lmarena": {
+                "leaderboards": {
+                    "code": [{"rank": 1, "model": "claude-opus-4-6-high", "score": 1500}],
+                    "text": [
+                        {"rank": 1, "model": "claude-opus-4-6-a", "score": 1510},
+                        {"rank": 2, "model": "claude-opus-4-6-b", "score": 1505},
+                        {"rank": 3, "model": "claude-opus-4-6-c", "score": 1500},
+                        {"rank": 4, "model": "claude-opus-4-6", "score": 1495},
+                    ],
+                }
+            },
+        }
+        res = fetch_benchmarks.query_cache(cache, queries=["claude-opus-4-6"], task_domain="coding")
+        m = res["matches"]["claude-opus-4-6"]
+        self.assertEqual(m["lmarena_best_category"], "text")
+        self.assertEqual(m["lmarena_secondary"]["text"][0]["model"], "claude-opus-4-6")
+        self.assertEqual(m["lmarena_secondary"]["text"][0]["match_type"], "exact")
+
+    def test_mirror_breaker_and_concurrency(self) -> None:
+        mirror_calls: list[str] = []
+
+        def fake_get(url: str, headers=None, timeout=15):
+            if "wulong.dev" in url:
+                mirror_calls.append(url)
+                raise urllib.error.URLError("connection refused")
+            if "raw.githubusercontent.com" in url:
+                raise urllib.error.URLError("down")
+            if "huggingface.co" in url:
+                return {"rows": [{"row": {"rank": 1, "model_name": "m1", "rating": 1500}}]}
+            raise AssertionError(url)
+
+        with mock.patch.object(fetch_benchmarks, "_http_get_json", side_effect=fake_get):
+            res = fetch_benchmarks.fetch_lmarena(["text", "code", "vision", "search"], timeout=2.0)
+        self.assertTrue(res["circuit_open"])
+        self.assertEqual(len(mirror_calls), len(set(mirror_calls)))
+        self.assertEqual(res["status"], "ok")
+        self.assertIn("code", res["leaderboards"])
+
+    def test_per_category_freshness_incremental(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            cache_file = home / ".agents" / "guide" / "leaderboard-cache.json"
+            cache_file.parent.mkdir(parents=True)
+            now_iso = datetime.now(timezone.utc).isoformat()
+            cache_file.write_text(
+                json.dumps({
+                    "fetched_at": now_iso,
+                    "artificial_analysis": {"fetched_at": now_iso, "models": [{"name": "A", "evaluations": {"coding": 80}}]},
+                    "lmarena": {
+                        "fetched_at": now_iso,
+                        "category_fetched_at": {"code": now_iso},
+                        "leaderboards": {"code": [{"rank": 1, "model": "A", "score": 1500}]},
+                    },
+                }),
+                encoding="utf-8",
+            )
+            fetched_urls: list[str] = []
+
+            def fake_get(url: str, headers=None, timeout=15):
+                fetched_urls.append(url)
+                if "huggingface.co" in url and "config=agent" in url:
+                    return {"rows": [{"row": {"rank": 1, "model_name": "AgentM", "rating": 1510}}]}
+                raise urllib.error.HTTPError(url, 404, "not found", {}, None)
+
+            with mock.patch.object(fetch_benchmarks, "_http_get_json", side_effect=fake_get):
+                res = fetch_benchmarks.run_fetch(home=home, categories=["code", "agent"], task_domain="agentic")
+            self.assertIn("code", res["sources"]["lmarena"]["skipped_categories"])
+            self.assertIn("agent", res["sources"]["lmarena"]["refreshed_categories"])
+            self.assertFalse(any("name=code" in u for u in fetched_urls))
+
+    def test_per_category_negative_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            calls: list[str] = []
+
+            def fail_get(url: str, headers=None, timeout=15):
+                calls.append(url)
+                raise urllib.error.URLError("offline")
+
+            with mock.patch.object(fetch_benchmarks, "_http_get_json", side_effect=fail_get):
+                fetch_benchmarks.run_fetch(home=home, categories=["agent"], task_domain="agentic")
+                first_count = len(calls)
+                self.assertGreater(first_count, 0)
+                # Second call within 1h should suppress retrying 'agent'
+                res2 = fetch_benchmarks.run_fetch(home=home, categories=["agent"], task_domain="agentic")
+                self.assertEqual(len(calls), first_count)
+                self.assertIn("agent", res2["sources"]["lmarena"]["skipped_categories"])
+
+    def test_timeout_plumbed(self) -> None:
+        seen_timeouts: list[float] = []
+
+        def fake_get(url: str, headers=None, timeout=15):
+            seen_timeouts.append(timeout)
+            return {"models": [{"rank": 1, "model": "M", "score": 1500}]}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(fetch_benchmarks, "_http_get_json", side_effect=fake_get):
+                fetch_benchmarks.run_fetch(home=Path(tmp), categories=["code"], task_domain="coding", timeout=3.5)
+        self.assertTrue(seen_timeouts)
+        self.assertTrue(all(t == 3.5 for t in seen_timeouts))
+
+    def test_recommend_models_effort_matrix(self) -> None:
+        cache = {
+            "artificial_analysis": {"models": [{"name": "M1", "slug": "m1", "evaluations": {"coding": 85.0}}]},
+            "lmarena": {"leaderboards": {}},
+        }
+        expected = {
+            ("low", "balanced"): "low", ("low", "quality"): "medium", ("low", "fast"): "low",
+            ("medium", "balanced"): "medium", ("medium", "quality"): "high", ("medium", "fast"): "low",
+            ("high", "balanced"): "high", ("high", "quality"): "xhigh", ("high", "fast"): "medium",
+            ("frontier", "balanced"): "xhigh", ("frontier", "quality"): "max", ("frontier", "fast"): "high",
+        }
+        full_levels = ["low", "medium", "high", "xhigh", "max"]
+        for (comp, pref), target in expected.items():
+            rec = fetch_benchmarks.recommend_models(
+                cache,
+                candidates=[{"id": "m1", "display_name": "M1", "reasoning_levels": full_levels}],
+                task_domain="coding",
+                preference=pref,
+                complexity=comp,
+            )
+            self.assertEqual(rec["primary"]["reasoning_effort"], target, (comp, pref))
+            self.assertEqual(rec["primary"]["effort_source"], "clamped")
+
+        # Clamp edge cases: default-only, missing tier, unknown tier
+        self.assertEqual(fetch_benchmarks._clamp_effort("high", ["default"], True), (None, "single_default"))
+        self.assertEqual(fetch_benchmarks._clamp_effort("xhigh", ["low", "medium", "high"], True), ("high", "clamped"))
+        self.assertEqual(fetch_benchmarks._clamp_effort("low", ["high", "max"], True), ("high", "clamped"))
+        self.assertEqual(fetch_benchmarks._clamp_effort("high", ["turbo"], True), (None, "unknown_levels"))
+
+    def test_recommend_models_ordering(self) -> None:
+        cache = {
+            "artificial_analysis": {
+                "models": [
+                    {"name": "SlowSmart", "slug": "slow-smart", "evaluations": {"coding": 90.0}, "performance_v3": {"median_output_tokens_per_second": 40.0, "median_time_to_first_token_seconds": 1.2}},
+                    {"name": "FastGood", "slug": "fast-good", "evaluations": {"coding": 82.0}, "performance_v3": {"median_output_tokens_per_second": 180.0, "median_time_to_first_token_seconds": 0.3}},
+                    {"name": "FastWeak", "slug": "fast-weak", "evaluations": {"coding": 50.0}, "performance_v3": {"median_output_tokens_per_second": 400.0, "median_time_to_first_token_seconds": 0.1}},
+                ]
+            },
+            "lmarena": {"leaderboards": {}},
+        }
+        cands = [
+            {"id": "slow-smart", "display_name": "SlowSmart", "reasoning_levels": ["low", "medium", "high"]},
+            {"id": "fast-good", "display_name": "FastGood", "reasoning_levels": ["low", "medium", "high"]},
+            {"id": "fast-weak", "display_name": "FastWeak", "reasoning_levels": ["low", "medium", "high"]},
+        ]
+        # high/balanced -> capability primary -> SlowSmart
+        r_high = fetch_benchmarks.recommend_models(cache, candidates=cands, task_domain="coding", preference="balanced", complexity="high")
+        self.assertEqual(r_high["primary"]["id"], "slow-smart")
+        # medium/balanced -> speed primary above floor (90*0.88=79.2) -> FastGood beats SlowSmart, FastWeak disqualified
+        r_med = fetch_benchmarks.recommend_models(cache, candidates=cands, task_domain="coding", preference="balanced", complexity="medium")
+        self.assertEqual(r_med["primary"]["id"], "fast-good")
+        # medium/quality -> capability primary -> SlowSmart
+        r_qual = fetch_benchmarks.recommend_models(cache, candidates=cands, task_domain="coding", preference="quality", complexity="medium")
+        self.assertEqual(r_qual["primary"]["id"], "slow-smart")
+
+    def test_recommend_models_near_tie(self) -> None:
+        cache = {
+            "artificial_analysis": {
+                "models": [
+                    {"name": "ModelA", "slug": "model-a", "evaluations": {"coding": 90.0}, "performance_v3": {"median_output_tokens_per_second": 80.0}},
+                    {"name": "ModelB", "slug": "model-b", "evaluations": {"coding": 89.5}, "performance_v3": {"median_output_tokens_per_second": 70.0}},
+                ]
+            },
+            "lmarena": {
+                "leaderboards": {
+                    "code": [
+                        {"rank": 1, "model": "ModelB", "score": 1520.0},
+                        {"rank": 4, "model": "ModelA", "score": 1490.0},
+                    ]
+                }
+            },
+        }
+        cands = [
+            {"id": "model-a", "display_name": "ModelA", "reasoning_levels": ["medium", "high"]},
+            {"id": "model-b", "display_name": "ModelB", "reasoning_levels": ["medium", "high"]},
+        ]
+        r_cap = fetch_benchmarks.recommend_models(cache, candidates=cands, task_domain="coding", preference="balanced", complexity="high")
+        self.assertEqual(r_cap["primary"]["id"], "model-b")
+        self.assertEqual(r_cap["arbitrated_by"], "lmarena_near_tie")
+
+        r_spd = fetch_benchmarks.recommend_models(cache, candidates=cands, task_domain="coding", preference="balanced", complexity="medium")
+        self.assertIsNone(r_spd["arbitrated_by"])
+        self.assertTrue(any("skipped (speed-primary ordering)" in line for line in r_spd["audit_trail"]))
+
+    def test_recommend_models_divergence_and_runner_up(self) -> None:
+        cache = {
+            "artificial_analysis": {
+                "models": [
+                    {"name": "Alpha", "slug": "alpha", "evaluations": {"coding": 95.0}},
+                    {"name": "Beta", "slug": "beta", "evaluations": {"coding": 82.0}},
+                ]
+            },
+            "lmarena": {
+                "leaderboards": {
+                    "code": [
+                        {"rank": 1, "model": "Beta", "score": 1530.0},
+                        {"rank": 6, "model": "Alpha", "score": 1490.0},
+                    ]
+                }
+            },
+        }
+        cands = [
+            {"id": "alpha", "display_name": "Alpha", "reasoning_levels": ["high", "xhigh"]},
+            {"id": "beta", "display_name": "Beta", "reasoning_levels": ["low", "medium"]},
+        ]
+        rec = fetch_benchmarks.recommend_models(cache, candidates=cands, task_domain="coding", preference="balanced", complexity="high")
+        self.assertEqual(rec["primary"]["id"], "alpha")
+        self.assertEqual(rec["runner_up"]["id"], "beta")
+        self.assertEqual(rec["runner_up"]["reasoning_effort"], "medium")
+        self.assertIsNotNone(rec["divergence_note"])
+        self.assertIn("AA remains primary", rec["divergence_note"])
+
+    def test_recommend_models_basis_fallbacks(self) -> None:
+        lm_only_cache = {
+            "artificial_analysis": {"models": []},
+            "lmarena": {"leaderboards": {"code": [{"rank": 2, "model": "OnlyLM", "score": 1480.0}]}},
+        }
+        rec_lm = fetch_benchmarks.recommend_models(
+            lm_only_cache,
+            candidates=[{"id": "only-lm", "display_name": "OnlyLM", "reasoning_levels": ["medium"]}],
+            task_domain="coding",
+        )
+        self.assertEqual(rec_lm["basis"], "lmarena_only")
+        self.assertEqual(rec_lm["primary"]["id"], "only-lm")
+
+        rec_none = fetch_benchmarks.recommend_models(
+            {"artificial_analysis": {"models": []}, "lmarena": {"leaderboards": {}}},
+            candidates=[{"id": "ghost", "display_name": "Ghost", "reasoning_levels": ["medium"]}],
+            task_domain="coding",
+        )
+        self.assertEqual(rec_none["basis"], "none")
+        self.assertIsNone(rec_none["primary"])
+        self.assertEqual(rec_none["unranked_candidates"][0]["id"], "ghost")
+
+    def test_candidates_json_shapes_and_invalid(self) -> None:
+        shape1 = json.dumps([{"id": "m1"}])
+        shape2 = json.dumps({"models": [{"id": "m1"}]})
+        shape3 = json.dumps({"agent_detection": {"agent": "codex"}, "models": {"models": [{"id": "m1"}]}})
+        for raw in (shape1, shape2, shape3):
+            self.assertEqual(fetch_benchmarks._parse_candidates_json(raw)[0]["id"], "m1")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "bad.json"
+            bad.write_text("{not valid json", encoding="utf-8")
+            rc = fetch_benchmarks.main(["--cache-only", "--candidates-json", str(bad), "--cache-file", str(Path(tmp) / "c.json")])
+            self.assertEqual(rc, 2)
+
+    def test_compact_projection_and_default_contract(self) -> None:
+        # 150 models x 25 evaluations x 5 queries -> compact <= 5,000 bytes
+        models = [
+            {
+                "id": f"m-{i}",
+                "name": f"Model {i}",
+                "slug": f"model-{i}",
+                "creator": "Lab",
+                "evaluations": {f"eval_{j}": float(50 + (i + j) % 45) for j in range(24)} | {"coding": float(50 + i % 45), "artificial_analysis_intelligence_index": float(55 + i % 40)},
+                "pricing": {"price_1m_blended_3_to_1": 5.0},
+                "performance_v3": {"median_output_tokens_per_second": 100.0, "median_time_to_first_token_seconds": 0.4},
+            }
+            for i in range(150)
+        ]
+        cache = {
+            "fetched_at": datetime.now(timezone.utc).isoformat(),
+            "artificial_analysis": {"fetched_at": datetime.now(timezone.utc).isoformat(), "models": models},
+            "lmarena": {"fetched_at": datetime.now(timezone.utc).isoformat(), "leaderboards": {"code": [{"rank": i + 1, "model": f"Model {i}", "score": 1500 - i} for i in range(20)]}},
+        }
+        queries = [f"model-{i}" for i in range(5)]
+        full_res = fetch_benchmarks.query_cache(cache, queries=queries, task_domain="coding")
+        # Default contract key set
+        self.assertTrue({
+            "primary_source", "secondary_source", "task_domain", "aa_primary_metric",
+            "aa_metric_match", "lmarena_matched_category", "lmarena_category_match", "matches",
+        }.issubset(full_res.keys()))
+
+        compact_res = fetch_benchmarks.compact_benchmark_results(full_res)
+        compact_bytes = len(json.dumps(compact_res, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+        self.assertLessEqual(compact_bytes, 5000)
+        self.assertEqual(compact_res["aa_available_evaluation_key_count"], 26)
+
+        # --compact --explain preserves aa_available_evaluation_keys warning when empty
+        with tempfile.TemporaryDirectory() as tmp:
+            cpath = Path(tmp) / "empty.json"
+            cpath.write_text(json.dumps({"artificial_analysis": {"models": []}, "lmarena": {"leaderboards": {}}}), encoding="utf-8")
+            import io
+            buf = io.StringIO()
+            with mock.patch("sys.stdout", buf):
+                rc = fetch_benchmarks.main(["--cache-only", "--cache-file", str(cpath), "--compact", "--explain", "--json"])
+            self.assertEqual(rc, 0)
+            out = json.loads(buf.getvalue())
+            self.assertTrue(any("no Artificial Analysis evaluation keys" in line for line in out["explanation"]))
+            self.assertEqual(out["results"]["aa_available_evaluation_key_count"], 0)
 
 
 if __name__ == "__main__":

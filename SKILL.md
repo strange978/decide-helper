@@ -12,114 +12,70 @@ description: >-
 
 Route a task to the highest-impact `(skill, model, reasoning_effort, prompt)` tuple grounded in the user's real local environment and live benchmark evidence. Reply in the user's language.
 
-## Workflow
+## Core Invariants
 
-Execute these six steps in order. Do not fabricate installed skills, available models, or benchmark scores.
+- **Zero fabrication**: Never invent skills, models, reasoning levels, or benchmark scores.
+- **Security boundary**: Never read credentials, tokens, or host state (`auth.json`, `.env*`, `credentials.json`, `tokens.json`, `secrets.json`, `oauth.json`, `*.key`, `*.pem`, `*.p12`, `*.pfx`, protected `config.json`, `*.pbtxt`).
+- **Retired AA metrics**: Never cite `artificial_analysis_coding_index` or `artificial_analysis_agentic_index` (retired / always `null`).
+- **Anti-bot boundary**: Never bypass Cloudflare or CAPTCHA on `lmarena.ai`.
+- **Minimal round-trips**: Run discovery once in Phase 1 and benchmarks once in Phase 2; open reference docs only when a gate or fallback triggers.
 
-### Step 1: Inventory All Available Skills (Auto + Manual-Only)
+## Phase 1 — Local Discovery & Context
 
-Run the local skill scanner first:
-
-```bash
-python scripts/discover_env.py --skills --json
-```
-
-If shell access outside the workspace is blocked by a sandbox or `python` is unavailable, inspect the active agent's skill locations directly using your built-in file-reading and directory tools per [references/agent-discovery.md](references/agent-discovery.md).
-
-Classify every discovered `SKILL.md` (excluding `guide` itself):
-- `[auto]`: `disable-model-invocation` absent or `false`.
-- `[manual-only]`: `disable-model-invocation: true` (omitted from agent system prompts; requires explicit `/skill` or `$skill` invocation).
-- `[agent-only]`: `user-invocable: false`.
-
-Record each skill's exact invocation syntax, `scope` (`workspace` > `global` > `builtin`), and `description`.
-
-**Done when**: Every accessible skill root for the active agent is inventoried (including manual-only skills), and any unreadable path is recorded explicitly.
-
-### Step 2: Probe Available Models and Reasoning Levels
-
-Run the model catalog probe:
+Run one combined discovery call first:
 
 ```bash
-python scripts/discover_env.py --models --json
+python scripts/discover_env.py --all --context --compact --task "<user task>" --json
 ```
 
-If shell reads to home config directories fail in a sandbox, inspect the readable non-credential files listed in [references/agent-discovery.md](references/agent-discovery.md) directly with `read_file`. Never read credential or auth files (`auth.json`, `.secret.key`, protected `config.json`, state blobs).
+- **Agent scoping**: Auto-detection narrows skills to those actually callable in the detected host (which may return fewer skills than a cross-agent scan). Pass `--agent <name>` to override detection, or `--agent all` to audit every known agent's skill roots.
+- **Sandbox fallback**: If shell access outside the workspace is blocked or `python` is unavailable, read [references/agent-discovery.md](references/agent-discovery.md) and inspect the active agent's non-credential paths directly.
+- **Skill modes** (exclude `guide` itself):
+  - `[auto]`: `disable-model-invocation` absent/`false`; invoke naturally or via `/<name>` (`$<name>` in Codex).
+  - `[manual-only]`: `disable-model-invocation: true`; omitted from agent system prompts, requires explicit `/<name>` (or `$<name>`).
+  - `[agent-only]`: `user-invocable: false`; agent-triggered only, never write a slash command.
+  - **`Native Execution (no dedicated skill)`**: Choose this when no installed skill fits cleanly.
+- **Skill selection**: Pick **1 primary skill** by workflow fit (`relevance_rank` is a hint only — never ignore unranked skills). Read its full `SKILL.md` via `path`.
+- **Model coverage gate**: Check `models.coverage` and `models.profile_is_template`:
+  - `complete` (`profile_is_template: false`): Use the verified catalog plus any session-visible active model.
+  - `partial`, `profile_required`, or `profile_is_template: true`: Unconfirmed starter examples are never valid candidates. Follow [references/model-profile-guide.md](references/model-profile-guide.md) to confirm real models/effort tiers (and offer to save `~/.agents/guide/models.json`) before recommending a model.
 
-Check `coverage` in the result:
-- **`complete`**: Use the verified `(model, reasoning_levels)` catalog plus any currently active session model visible in context.
-- **`partial` or `profile_required`** (common in UI-only agents such as Antigravity Desktop/IDE or Claude Code when `~/.agents/guide/models.json` is missing):
-  1. Combine any session-visible active model with `~/.agents/guide/models.json` if present.
-  2. If no verified model catalog exists for the active agent, follow [references/model-profile-guide.md](references/model-profile-guide.md) to ask the user to confirm or paste the models and reasoning levels enabled in their UI selector before selecting a model. Offer to save their confirmed list to `~/.agents/guide/models.json` (outside the skill directory) for future runs.
+## Phase 2 — Benchmark Evidence & Deterministic Selection
 
-**Done when**: Every candidate `(model, reasoning_effort)` pair comes strictly from verified config files, active session context, or user confirmation.
-
-### Step 3: Lightweight Context Scan and Skill Match
-
-Inspect the workspace lightly before choosing a skill or writing a prompt:
-- Read `AGENTS.md`, `CLAUDE.md`, or `README.md` if present.
-- Inspect the primary project manifest (`package.json`, `pyproject.toml`, `Cargo.toml`, etc.), `git status --short`, and top-level layout.
-
-Select **1 primary best-fit skill** from the Step 1 inventory based on actual workflow fit (not superficial keyword overlap):
-- When a specialized skill clearly improves quality or safety, select it and read its full `SKILL.md` to capture its exact inputs, prerequisites, and workflow constraints.
-- When no installed skill fits cleanly, explicitly select **`Native Execution (no dedicated skill)`**.
-- When a task spans distinct sequential phases, recommend the Stage-1 primary skill now and list optional follow-up skills separately.
-
-**Done when**: One primary execution path is chosen and, if a skill was selected, its `SKILL.md` has been read.
-
-### Step 4: Gather Artificial Analysis (Primary) and LMArena (Secondary) Evidence
-
-First classify the user's task domain (`coding`, `agentic`, `reasoning`, `frontend`, `research`, `math`, `domain_pro`, `writing`, `quick_edit`, or `media`) per [references/benchmark-rubric.md](references/benchmark-rubric.md). Pass `--task-domain <domain>` explicitly, or let the script infer it from a free-form description and then sanity-check the result:
+Run one domain-aligned benchmark and recommendation call:
 
 ```bash
-python scripts/fetch_benchmarks.py --task-domain <domain> --json
-# or infer the domain from the task text (explicit --task-domain always wins):
-python scripts/fetch_benchmarks.py --task "<user task description>" --explain --json
+python scripts/fetch_benchmarks.py --task "<user task>" --complexity <low|medium|high|frontier> --preference <balanced|quality|fast> --query "<model1>" --query "<model2>" --compact --explain --json
+# Or pipe/pass the verified model catalog directly:
+python scripts/fetch_benchmarks.py --candidates-json <models.json|-> --task "<user task>" --complexity <tier> --preference <pref> --compact --explain --json
 ```
 
-Pass `--query "<model>"` for each candidate model name when filtering large payloads, or inspect top-N entries for that domain. Add `--explain` to get the selection reasoning chain, and `--cache-only` to read the local cache without network calls.
+- **Source hierarchy**: **Artificial Analysis** is primary; **LMArena** is secondary (breaks near-ties within 2% on capability-primary ordering and cross-checks human preference; AA wins on disagreement). Read [references/benchmark-rubric.md](references/benchmark-rubric.md) when you need detailed domain mappings or fallback rules.
+- **Required disclosures**: Surface `aa_primary_metric`, `aa_metric_match` (`exact` | `closest_fallback` | `unranked`), `aa_metric_origin` (`declared` | `discovered_component` | `generic_fallback` | `none`), `lmarena_matched_category` / `lmarena_category_match`, `source_freshness`, and any `divergence_note` or `unranked_candidates`.
+- **Network / API fallbacks**: Use `search_web` or an Artificial Analysis MCP server when `ARTIFICIAL_ANALYSIS_API_KEY` is unset (`skipped_no_api_key`), when the sandbox blocks network access or returns stale/empty results, or when AA's Coding Agent leaderboard detail is needed (that page has **no publicly available API**).
+- **Complexity × Preference -> Target Effort** (clamped to the chosen model's verified `reasoning_levels`):
 
-Read these fields from the result:
-- `results.aa_primary_metric` / `results.aa_metric_match` — which AA metric was used and whether it is `exact`, `closest_fallback`, or `unranked`.
-- `results.aa_metric_origin` — `declared`, `discovered_component`, `generic_fallback`, or `none`.
-- `results.aa_retired_metrics` — retired AA metrics that must never be cited (see below).
-- `results.aa_available_evaluation_keys` / `results.aa_available_performance_keys` — the real keys present in the payload.
-- `source_freshness` — per-source `age_hours`, `fetched_at`, and `ttl_hours`.
-- `sources.artificial_analysis.endpoint` / `endpoint_attempts` — which AA route produced the data.
+| Complexity | `balanced` (default) | `quality` | `fast` |
+| :--- | :--- | :--- | :--- |
+| `low` | `low` | `medium` | `low` |
+| `medium` | `medium` | `high` | `low` |
+| `high` | `high` | `xhigh` | `medium` |
+| `frontier` | `xhigh` | `max` | `high` |
 
-**Never cite `artificial_analysis_coding_index` or `artificial_analysis_agentic_index`**: Artificial Analysis retired both indexes and they return `null` for every model. For `coding` / `agentic` / `frontend`, rely on a discovered component evaluation or the Engineering / Intelligence Index, and disclose the fallback.
+## Phase 3 — Prompt Assembly & Handoff
 
-Supplement or fall back to live web search (`search_web`) or an installed Artificial Analysis MCP server when:
-- `ARTIFICIAL_ANALYSIS_API_KEY` is unset (`skipped_no_api_key`),
-- `fetch_benchmarks.py` hits a network-restricted sandbox or returns stale/empty results,
-- AA's Coding Agent leaderboard detail is needed (that page states **no publicly available API**), or
-- A candidate model or exact task sub-leaderboard is missing from the local cache.
+Assemble the prompt directly (read [references/prompt-patterns.md](references/prompt-patterns.md) if you need templates or agent switch commands):
+- `[manual-only]`: Start the prompt with the exact trigger command (`/<skill>` or `$<skill>`).
+- `[agent-only]`: Never include a slash command; describe the task so the agent triggers it naturally.
+- `[auto]` / `Native Execution`: Name the `[auto]` skill explicitly, or write a crisp self-contained brief for native execution.
+- **Multi-stage tasks**: Output only the **Stage 1** prompt; list follow-up stage skills separately.
+- **Verification gate**: Bind `Verification / Done When` to real commands discovered in Phase 1 `workspace_context.manifests` (never invent test/build commands).
+- **Effort calibration**: Outcome, invariants, and verification gates for `high`/`xhigh`/`max`; explicit step checklist and output schema for `low`/`medium`.
 
-When searching live, query **Artificial Analysis** task-specific leaderboards first (Coding / Coding Agent / Reasoning / Math & Science / Long Context / Industry Indexes + effort variants + speed/latency), then query the matching (or closest) **LMArena** category (`code`, `webdev`, `agent`, `vision`, `search`, `document`, `text`, or media tracks). Respect anti-bot boundaries—never attempt to bypass Cloudflare or CAPTCHA checks on `lmarena.ai`.
+Deliver the **Decision & Handoff Report** in the user's language with four sections:
+1. **Recommended Skill**: Name, `[auto]` / `[manual-only]` / `[agent-only]` / `Native` badge, invocation syntax, fit rationale, and optional next-stage skills.
+2. **Recommended Model & Reasoning Level**: Exact model, clamped effort tier, runner-up, and how to switch in the active agent.
+3. **Benchmark Evidence (Artificial Analysis Primary + LMArena Secondary)**: Exact AA metric/origin/match status, score + speed/TTFT, corroborating LMArena category/rank, any divergence note, per-source timestamps, and unranked/retired-metric disclosures.
+4. **Ready-to-Use Prompt**: One single fenced copyable prompt block.
 
-**Done when**: Task-matched Artificial Analysis (primary) and LMArena (secondary) data for the candidate models are gathered, or exact category fallbacks, staleness, and data gaps are documented.
-
-### Step 5: Select Optimal Model and Reasoning Level
-
-Apply the AA-primary, LMArena-secondary **Quality × Efficiency** rubric in [references/benchmark-rubric.md](references/benchmark-rubric.md):
-1. Lock the task domain, exact or closest benchmark category on both platforms, complexity (`low` / `medium` / `high` / `frontier`), and blast radius.
-2. Qualify and rank candidate models from Step 2 **primarily on Artificial Analysis** task-matched capability scores (and effort-variant evaluations when published) alongside speed/latency (`tok/s`, TTFT). Label every lookup `exact`, `closest_fallback`, `alias-mapped`, or `unranked`, and state `aa_metric_origin` when the metric was a discovered component or a generic fallback.
-3. Use the matching **LMArena** category as secondary cross-verification: break near-ties on AA, supplement models unranked in AA, and surface any preference divergence (defaulting to AA when the two disagree).
-4. Respect the user's explicit preference if given (`balanced` by default; `quality` or `fast` overrides allowed), reserving `high`/`xhigh`/`max` for deep architecture, subtle debugging, or high-risk work and `medium`/`low` for bounded routine execution.
-
-**Done when**: One primary `(model, reasoning_effort)` recommendation and a ranked runner-up are justified primarily by task-matched Artificial Analysis metrics and corroborated by LMArena (with explicit category/gap notes).
-
-### Step 6: Craft Precision Prompt and Deliver Handoff Report
-
-Shape the prompt using [references/prompt-patterns.md](references/prompt-patterns.md):
-- Prepend the exact invocation trigger if the matched skill is `[manual-only]` (e.g., `/implement ...` or `$grill-me ...`).
-- Embed verified workspace paths, commands, constraints, and checkable acceptance criteria discovered in Step 3.
-- Calibrate prompt density to the chosen reasoning tier (concise goal, invariants, and verification gates for `high`/`xhigh`/`max`; explicit step checklist and output schema for `low`/`medium`).
-- If critical user requirements remain ambiguous, list a short `[Assumptions to Confirm]` block inside the prompt or clarify before execution.
-
-Present the final **Decision & Handoff Report** in the user's language with these four sections:
-1. **Recommended Skill**: Name, `[auto]` / `[manual-only]` / `Native` badge, exact invocation syntax, fit rationale, and optional next-stage skills.
-2. **Recommended Model & Reasoning Level**: Exact model name, reasoning effort tier, runner-up alternative, and how to switch in the active agent.
-3. **Benchmark Evidence (Artificial Analysis Primary + LMArena Secondary)**: Exact AA category/metric used (including any closest-category fallback and `aa_metric_origin`), AA rank/score & speed/latency, corroborating LMArena category & rank/Elo, divergence notes if any, per-source data timestamp, and any unranked/alias/retired-metric disclosures.
-4. **Ready-to-Use Prompt**: A single fenced copyable prompt block.
-
-**In-place execution rule**: Ask *"Should I run this now?"* only when the current session's active model and reasoning effort already match your recommendation **and** the chosen path does not require `[manual-only]` invocation. Otherwise, stop after delivering the handoff report so the user can switch model/effort or invoke the manual skill cleanly.
+**In-place execution rule**: Ask *"Should I run this now?"* only when the current session's active model and reasoning effort already match the recommendation **and** the chosen skill is not `[manual-only]`. Otherwise stop after delivering the handoff report.

@@ -30,5 +30,34 @@ jobs:
       - name: Smoke test CLIs (cache-only, no network)
         run: |
           python -B scripts/discover_env.py --skills --json
+          python -B scripts/discover_env.py --all --context --compact --json
           python -B scripts/fetch_benchmarks.py --cache-only --task-domain coding --json
           python -B scripts/fetch_benchmarks.py --cache-only --task "fix the bug in the API endpoint" --explain --json
+          python -B scripts/fetch_benchmarks.py --cache-only --compact --explain --json
+          python -B scripts/fetch_benchmarks.py --cache-only --complexity high --preference balanced --query "m" --json
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run unit tests (stdlib only, no network)
+        run: python -B -m unittest discover -s tests -v
+
+      - name: Verify scripts compile without bytecode
+        run: python -B -m compileall -q scripts tests
+
+      - name: Smoke test CLIs (cache-only, no network)
+        shell: pwsh
+        run: |
+          python -B scripts/discover_env.py --skills --json | Out-Null
+          python -B scripts/discover_env.py --all --context --compact --json | Out-Null
+          python -B scripts/fetch_benchmarks.py --cache-only --task-domain coding --json | Out-Null
+          python -B scripts/fetch_benchmarks.py --cache-only --task "fix the bug in the API endpoint" --explain --json | Out-Null
+          python -B scripts/fetch_benchmarks.py --cache-only --compact --explain --json | Out-Null
+          python -B scripts/fetch_benchmarks.py --cache-only --complexity high --preference balanced --query "m" --json | Out-Null

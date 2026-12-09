@@ -44,7 +44,13 @@ Antigravity 桌面端 / IDE、Claude Code 等 Agent 不会把完整模型下拉�
 python scripts/discover_env.py --init-profile
 ```
 
-随后编辑 `~/.agents/guide/models.json` 填入你账号实际可用的模型和推理等级；或者首次直接调用 `/guide`，按提示交互确认并保存即可。
+生成的模板默认带有 `"is_template": true`，因此未确认的示例模型绝不会被当作真实可用候选。编辑 `~/.agents/guide/models.json` 填入你账号实际可用的模型和推理等级（或显式设置 `"is_template": false` 确认）后即生效；也可以在首次调用 `/guide` 时按提示交互确认并保存。
+
+自动检测会把技能盘点收窄到当前宿主真正可调用的目录（避免跨宿主不可调用的技能干扰）。如需跨 Agent 全量审计所有已知技能目录，可使用 `--agent all`：
+
+```bash
+python scripts/discover_env.py --agent all --skills --compact --json
+```
 
 ### 2. Artificial Analysis API Key（可选）
 
@@ -63,24 +69,33 @@ python scripts/discover_env.py --init-profile
 
 默认按 **均衡模式（效果 × 效率）** 推荐；你也可以在请求中追加偏好：`quality`（极致质量优先）或 `fast`（极速低延迟优先）。
 
-如需直接按任务域（`coding`、`agentic`、`reasoning`、`frontend`、`research`、`math`、`domain_pro`、`writing`、`quick_edit`、`media`）从命令行查询对应榜单：
+如需从命令行直接执行一体化环境盘点或按任务域（`coding`、`agentic`、`reasoning`、`frontend`、`research`、`math`、`domain_pro`、`writing`、`quick_edit`、`media`）查询榜单与确定性选型：
 
 ```bash
+# 一体化盘点本地技能、模型与工作区上下文（紧凑投影 + 按任务预排）
+python scripts/discover_env.py --all --context --compact --task "fix OAuth race condition" --json
+
 # 显式指定任务域
 python scripts/fetch_benchmarks.py --task-domain coding --json
 
 # 从任务描述自动推断任务域，并输出选型理由链
 python scripts/fetch_benchmarks.py --task "修复认证刷新流程里的并发竞争问题" --explain
 
-# 只读本地缓存（不联网）
-python scripts/fetch_benchmarks.py --cache-only --task-domain coding --json
+# 只读本地缓存（紧凑投影 + 理由链，不联网）
+python scripts/fetch_benchmarks.py --cache-only --compact --explain --json
+
+# 针对指定模型执行确定性选型与推理等级推荐
+python scripts/fetch_benchmarks.py --task "fix the auth race" --complexity high --preference balanced --query "Claude Opus 4.6" --compact --json
+
+# 基于本地候选模型 JSON 执行确定性选型
+python scripts/fetch_benchmarks.py --candidates-json models.json --task-domain coding --complexity medium --preference balanced --compact --json
 ```
 
 ### 榜单说明
 
 - **已退役指标**：Artificial Analysis 已永久下线 `artificial_analysis_coding_index` 与 `artificial_analysis_agentic_index`，两者对所有模型恒为 `null`，本 Skill 绝不引用。针对 `coding` / `agentic` / `frontend` 域，脚本会先从实际返回数据中发现真实的专项评测分量，再回退到 Engineering / Intelligence Index。
 - **`performance_v3`**：旧 `performance` 字段自 2026-12-10 起全部返回 `null`，因此生成速度与 TTFT 优先读取 `performance_v3`（保留旧字段兜底，并做键名别名兼容）。
-- **缓存分级 TTL**：Artificial Analysis 与 LMArena 两个数据块各自记录 `fetched_at`，只重新抓取已过期的那一个；可用 `--aa-ttl-hours` / `--lmarena-ttl-hours` 分别调整。
+- **分源与分类目缓存 TTL**：Artificial Analysis 与 LMArena 各自记录 `fetched_at`，LMArena 进一步按类目记录 `category_fetched_at` 与 `category_failed_at`（负缓存），切换任务域时只增量补拉缺失或过期类目；可用 `--aa-ttl-hours`、`--lmarena-ttl-hours` 与 `--timeout` 调整。
 
 ## 运行测试
 
@@ -88,7 +103,7 @@ python scripts/fetch_benchmarks.py --cache-only --task-domain coding --json
 python -m unittest discover -s tests -v
 ```
 
-所有测试均使用隔离临时目录与 Mock HTTP 响应，不会读写你的真实主目录，也不依赖外部网络。GitHub Actions 会在 Python 3.10–3.13 上运行同一套测试；推送 `v*` 标签会自动创建 GitHub Release。
+所有测试均使用隔离临时目录与 Mock HTTP 响应，不会读写你的真实主目录，也不依赖外部网络。GitHub Actions 会在 Ubuntu Python 3.10–3.13 + Windows Python 3.12 上运行同一套测试；推送 `v*` 标签会自动创建 GitHub Release。
 
 ### 版本号规则
 
